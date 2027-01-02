@@ -772,3 +772,195 @@
 		playsound(user, 'sound/magic/churn.ogg', 100, TRUE)
 		explosion(get_turf(target), heavy_impact_range = 2, light_impact_range = 3, flame_range = 4, smoke = FALSE)
 		return TRUE
+
+/// - ZIZO REVIVAL - ///
+
+/obj/effect/proc_holder/spell/invoked/evil_resurrect/zizo
+	name = "Vita Exanimis"
+	invocations = list("Surge, vita exanimis! Domina vocat!")
+	invocation_type = "shout"
+	desc = "Death is not the end of ambition. Place a BONE upon a fallen mortal beside her cross and return them to her service. She keeps a little of the flesh as payment; one of their limbs will be stripped to bare bone. Revived too much, and all that will remain is bone.<br><b>Cast on yourself to see the required offerings and where to perform the rite.</b>"
+	ritual_site_name = "an inverted cross or golden inverted cross"
+	required_items = list(/obj/item/natural/bone = 1)
+	alt_required_items = list(/obj/item/natural/bone = 1)
+	required_structure = /obj/structure/fluff/psycross/zizocross
+	recharge_time = 5 MINUTES
+	sound = 'sound/magic/zizo_snuff.ogg'
+	chargedloop = /datum/looping_sound/invokeascendant
+	overlay_icon = 'icons/mob/actions/zizomiracles.dmi'
+	overlay_state = "revivalevil"
+	action_icon = 'icons/mob/actions/zizomiracles.dmi'
+	action_icon_state = "revival"
+	debuff_type = null
+	harms_undead = FALSE
+
+
+/obj/effect/proc_holder/spell/invoked/evil_resurrect/zizo/cast(list/targets, mob/living/user)
+	. = ..()
+
+	if(!length(targets) || !ishuman(targets[1]))
+		revert_cast(user)
+		return FALSE
+
+	var/mob/living/carbon/human/target = targets[1]
+
+	// Living deadites can be reclaimed without dying first.
+	if(target.stat != DEAD && target.mind?.has_antag_datum(/datum/antagonist/zombie))
+		return reclaim_deadite(target, user)
+
+	var/list/offerings = list()
+
+	if(!check_rite_setup(target, user, offerings))
+		revert_cast(user)
+		return FALSE
+
+	var/obj/shapeshift_holder/ooze_death/ooze = target.get_ooze_revival_holder()
+
+	if(!ooze)
+		var/mob/living/carbon/spirit/underworld_spirit = target.get_spirit()
+
+		if(underworld_spirit)
+			var/mob/dead/observer/ghost = underworld_spirit.ghostize()
+			qdel(underworld_spirit)
+			ghost.mind.transfer_to(target, TRUE)
+
+		target.grab_ghost(force = TRUE)
+
+	if(!ooze && !target.check_revive(user))
+		revert_cast(user)
+		return FALSE
+
+	// Vita Exanimis allows previously skeletonized characters
+	// to undergo additional resurrections.
+
+	if(ooze)
+		var/mob/living/revived_target = ooze.revive_patient(targets)
+
+		if(!ishuman(revived_target))
+			revert_cast(user)
+			return FALSE
+
+		target = revived_target
+
+	else
+		target.adjustOxyLoss(-target.getOxyLoss())
+
+		if(!target.revive(full_heal = FALSE))
+			to_chat(user, span_warning("Nothing happens."))
+			revert_cast(user)
+			return FALSE
+
+	QDEL_LIST(offerings)
+
+	target.mind?.remove_antag_datum(/datum/antagonist/zombie)
+	target.remove_status_effect(/datum/status_effect/debuff/rotted_zombie)
+	target.remove_status_effect(/datum/status_effect/zombie_infection)
+
+	// Heal without restoring missing limbs or organs.
+	target.fully_heal()
+
+	// Zizo claims one random arm or leg.
+	claim_limb(target)
+
+	target.emote("agony")
+	target.Jitter(100)
+	target.update_body()
+
+	target.visible_message(
+		span_notice("[target] is dragged back into life by Zizo's unholy power!"),
+		span_warning("My soul is torn from Necra's grasp. She has called me back, and my flesh is Her payment.")
+	)
+
+	if(revive_pq && !HAS_TRAIT(target, TRAIT_IWASREVIVED) && user?.ckey)
+		adjust_playerquality(revive_pq, user.ckey)
+		ADD_TRAIT(target, TRAIT_IWASREVIVED, "[type]")
+
+	return TRUE
+
+
+/obj/effect/proc_holder/spell/invoked/evil_resurrect/zizo/proc/reclaim_deadite(mob/living/carbon/human/target, mob/living/user)
+	var/list/offerings = list()
+
+	if(!check_rite_setup(target, user, offerings))
+		revert_cast(user)
+		return FALSE
+
+	if(!target.mind?.active)
+		to_chat(user, span_warning("They are unresponsive to my attempts. For now."))
+		revert_cast(user)
+		return FALSE
+
+	SEND_SIGNAL(user, COMSIG_MOB_CAST_SPELL)
+	record_featured_object_stat(FEATURED_STATS_SPELLS, name)
+
+	QDEL_LIST(offerings)
+
+	target.mind.remove_antag_datum(/datum/antagonist/zombie)
+	target.remove_status_effect(/datum/status_effect/debuff/rotted_zombie)
+	target.remove_status_effect(/datum/status_effect/zombie_infection)
+
+	target.fully_heal()
+
+	// Living deadites also surrender one limb.
+	claim_limb(target)
+
+	target.emote("breathgasp")
+	target.Jitter(100)
+	target.update_body()
+
+	target.visible_message(
+		span_notice("[target] shudders as the hunger leaves them!"),
+		span_green("The hunger fades. She has called me back, and taken Her due.")
+	)
+
+	if(revive_pq && !HAS_TRAIT(target, TRAIT_IWASREVIVED) && user?.ckey)
+		adjust_playerquality(revive_pq, user.ckey)
+		ADD_TRAIT(target, TRAIT_IWASREVIVED, "[type]")
+
+	return TRUE
+
+
+/// Strips one random arm or leg to bone.
+/// Sets MOB_UNDEAD so skeletal limbs remain functional.
+
+/obj/effect/proc_holder/spell/invoked/evil_resurrect/zizo/proc/claim_limb(mob/living/carbon/human/target)
+	target.mob_biotypes |= MOB_UNDEAD
+
+	var/list/candidates = list()
+
+	for(var/obj/item/bodypart/part as anything in target.bodyparts)
+		if(part.skeletonized)
+			continue
+
+		if(part.body_zone == BODY_ZONE_HEAD || part.body_zone == BODY_ZONE_CHEST)
+			continue
+
+		candidates += part
+
+	if(!length(candidates))
+		to_chat(target, span_warning("There is no flesh left on my limbs for Her to take."))
+		return
+
+	var/obj/item/bodypart/claimed = pick(candidates)
+
+	claimed.skeletonize(FALSE)
+
+	playsound(target.loc, 'sound/misc/smelter_sound.ogg', 50, FALSE)
+
+	target.visible_message(
+		span_danger("The flesh sloughs from [target]'s [claimed.name], leaving only bone!"),
+		span_userdanger("My [claimed.name] is bare bone. She has taken Her due.")
+	)
+
+	target.update_body()
+
+//Reskin + Flavor of diagnose spell w/ some different flavor. Used for Zizites
+/obj/effect/proc_holder/spell/invoked/diagnose/secular/zizo
+	name = "Arcane Diagnosis"
+	desc = "A highly-practiced reading of the body's humors and hidden ailments performed afar with left-handed magicks. Reveals a target's condition, with greater skill in medicine granting deeper detail. By embedding a Forceps on your patient, you may even identify substances within the blood; but even the most unskilled physicker can tell from a Cheele or Leech's reactions."
+	overlay_icon = 'icons/mob/actions/zizomiracles.dmi'
+	action_icon = 'icons/mob/actions/zizomiracles.dmi'
+	range = SPELL_RANGE_GROUND //Longer than regular diagnosis range. Progress Baby!
+	invocations = list("Studium Valetudo.") //Study health.
+	invocation_type = INVOCATION_WHISPER
+	antimagic_allowed = FALSE //Arcane, duh.
