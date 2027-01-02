@@ -333,6 +333,78 @@
 		// Does NOT heal brute or fire damage
 		M.stamina_add(1*REM)
 
+/datum/reagent/medicine/zizo
+	abstract_type = /datum/reagent/medicine/zizo
+	color = "#000000"
+	taste_description = "cold ash and bitter grave soil"
+	taste_mult = 3
+	/// Brute and burn healed per tick, other damage heals more.
+	var/heal = 1
+	var/other_heal = 3
+	var/wound_heal = 1.5
+	var/blood_heal = 10
+	/// Undead receive 50% stronger healing.
+	var/undead_heal_mult = 1.5
+	/// Fraction of STAWIL * 10 dealt as pain to the unaccustomed.
+	var/pain_mult = 2.5
+	var/heal_message = "Your wounds knit together beneath an unnatural, deathly chill."
+	var/pain_message = "Your flesh writhes and tightens as cold necromantic energy courses through it!"
+
+/datum/reagent/medicine/zizo/on_mob_life(mob/living/carbon/M)
+	if(volume >= 60)
+		M.reagents.remove_reagent(type, 2)
+
+	var/healing_multiplier = 1
+	if(M.mob_biotypes & MOB_UNDEAD)
+		healing_multiplier = undead_heal_mult
+
+	if(M.get_blood_volume() < BLOOD_VOLUME_NORMAL)
+		M.set_blood_volume(min(M.get_blood_volume() + (blood_heal * healing_multiplier), BLOOD_VOLUME_NORMAL))
+
+	var/should_pain = M.heal_all_wounds(wound_heal * healing_multiplier)
+
+	if(M.getBruteLoss() > 0 || M.getFireLoss() > 0)
+		should_pain = TRUE
+		M.adjustBruteLoss(-heal * healing_multiplier * REM, FALSE)
+		M.adjustFireLoss(-heal * healing_multiplier * REM, FALSE)
+
+	M.adjustToxLoss(-other_heal * healing_multiplier * REM, FALSE)
+	M.adjustOxyLoss(-other_heal * healing_multiplier * REM, FALSE)
+	M.adjustOrganLoss(ORGAN_SLOT_BRAIN, -other_heal * healing_multiplier * REM)
+	M.adjustCloneLoss(-other_heal * healing_multiplier * REM, FALSE)
+
+	pain = 0
+
+	if(should_pain && !HAS_TRAIT(M, TRAIT_NOPAIN))
+		if(istype(M.patron, /datum/patron/inhumen/zizo) || M.get_skill_level(/datum/skill/misc/medicine) >= SKILL_LEVEL_EXPERT)
+			if(prob(3))
+				to_chat(M, span_green(heal_message))
+		else
+			pain = M.STAWIL * pain_mult
+			if(prob(3))
+				to_chat(M, span_infection(pain_message))
+
+	return ..()
+
+
+/datum/reagent/medicine/zizo/lesser
+	name = "Defiled Medicine"
+	description = "An opaque black draught infused with necromantic energies. It restores flesh and bone, offering greater healing to the undead."
+
+
+/datum/reagent/medicine/zizo/greater
+	name = "Profane Medicine"
+	description = "A pitch-black draught of concentrated necromantic power. It rapidly restores grievous wounds, especially in the undead."
+	color = "#000000"
+	taste_description = "bitter ash and the cold embrace of the grave"
+	taste_mult = 5
+	heal = 2
+	other_heal = 5
+	wound_heal = 3
+	blood_heal = 20
+	pain_mult = 5
+	heal_message = "Your wounds seal shut as dark necromantic energies restore your body."
+	pain_message = "Your flesh twists and writhes beneath an agonizing surge of unholy power!"
 
 /datum/reagent/medicine/pestra
 	abstract_type = /datum/reagent/medicine/pestra
@@ -490,13 +562,22 @@
 				water_contents = list(/datum/reagent/water/blessed = water_qty)
 
 			if(istype(user.patron, /datum/patron/divine/pestra))
-				if(istype(user.rmb_intent, /datum/rmb_intent/weak)|| holy_skill < SKILL_LEVEL_APPRENTICE)
+				if(istype(user.rmb_intent, /datum/rmb_intent/weak) || holy_skill < SKILL_LEVEL_APPRENTICE)
 					water_contents = list(/datum/reagent/water/blessed = water_qty)
 				else
 					if(holy_skill >= SKILL_LEVEL_MASTER)
 						water_contents = list(/datum/reagent/medicine/pestra/greater = water_qty)
 					else
 						water_contents = list(/datum/reagent/medicine/pestra/lesser = water_qty)
+
+			if(istype(user.patron, /datum/patron/inhumen/zizo))
+				if(istype(user.rmb_intent, /datum/rmb_intent/weak) || holy_skill < SKILL_LEVEL_APPRENTICE)
+					water_contents = list(/datum/reagent/water/cursed = water_qty)
+				else
+					if(holy_skill >= SKILL_LEVEL_MASTER)
+						water_contents = list(/datum/reagent/medicine/zizo/greater = water_qty)
+					else
+						water_contents = list(/datum/reagent/medicine/zizo/lesser = water_qty)
 
 			var/datum/reagents/reagents_to_add = new()
 			reagents_to_add.add_reagent_list(water_contents)
