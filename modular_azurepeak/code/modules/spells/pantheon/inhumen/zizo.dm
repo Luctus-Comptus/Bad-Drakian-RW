@@ -226,6 +226,9 @@
 			ADD_TRAIT(user, TRAIT_UNLYCKERABLE, "[type]")
 			ADD_TRAIT(user, TRAIT_NASTY_EATER, "[type]") //brains and so organ poison from organs doesnt make you puke
 			ADD_TRAIT(user, TRAIT_DARKVISION, "[type]") // went the lazy route for they eyes because I didnt wanna try to make that work. this also lets you keep your pretty eye color
+			user.mind.AddSpell(new /datum/action/cooldown/spell/bonechill)
+			user.mind.AddSpell(new /datum/action/cooldown/spell/bonemend)
+			user.mind.AddSpell(new /obj/effect/proc_holder/spell/invoked/raise_deadite)
 			if(prob(66)) // We Fucked Up, Dude.
 				to_chat(user, span_small("...what have I done?"))
 		if(3)
