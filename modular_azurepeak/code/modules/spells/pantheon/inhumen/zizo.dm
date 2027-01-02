@@ -226,6 +226,7 @@
 			ADD_TRAIT(user, TRAIT_UNLYCKERABLE, "[type]")
 			ADD_TRAIT(user, TRAIT_NASTY_EATER, "[type]") //brains and so organ poison from organs doesnt make you puke
 			ADD_TRAIT(user, TRAIT_DARKVISION, "[type]") // went the lazy route for they eyes because I didnt wanna try to make that work. this also lets you keep your pretty eye color
+			user.mob_biotypes |= MOB_UNDEAD
 			user.mind.AddSpell(new /datum/action/cooldown/spell/bonechill)
 			user.mind.AddSpell(new /datum/action/cooldown/spell/bonemend)
 			user.mind.AddSpell(new /obj/effect/proc_holder/spell/invoked/raise_deadite)
