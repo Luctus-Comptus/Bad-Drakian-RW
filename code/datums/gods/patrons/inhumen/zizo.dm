@@ -5,7 +5,7 @@
 	worshippers = "Necromancers, the undead, secretive cabals, conquerors and madmen."
 	virtues = "Ambition, Domination, Undeath"
 	sins = "Humility, Ignorance, Stagnation"
-	mob_traits = list(TRAIT_CABAL, TRAIT_ZIZOSIGHT)
+	mob_traits = list(TRAIT_CABAL, TRAIT_ZIZOSIGHT, TRAIT_GRAVEROBBER)
 	miracles = list(/obj/effect/proc_holder/spell/targeted/touch/orison					= CLERIC_ORI,
 					/obj/effect/proc_holder/spell/self/zizo_snuff						= CLERIC_T0,
 					/obj/effect/proc_holder/spell/invoked/diagnose/secular/zizo			= CLERIC_T0,
